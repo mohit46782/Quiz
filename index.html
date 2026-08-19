@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Class Quiz</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #14172B;
+    color: #F4F2EC;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .stage {
+    width: 100%;
+    max-width: 780px;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 28px;
+  }
+  .progress-dots {
+    display: flex;
+    gap: 10px;
+  }
+  .dot {
+    width: 34px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(244,242,236,0.18);
+    transition: background 0.3s;
+  }
+  .dot.done { background: #F5B942; }
+  .dot.current { background: #F4F2EC; }
+  .score-pill {
+    font-size: 14px;
+    font-weight: 600;
+    background: rgba(244,242,236,0.08);
+    padding: 6px 16px;
+    border-radius: 999px;
+    letter-spacing: 0.3px;
+  }
+  .slide {
+    background: #1D2140;
+    border-radius: 20px;
+    padding: 48px 44px;
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .q-label {
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #F5B942;
+    font-weight: 700;
+    margin-bottom: 18px;
+  }
+  .q-text {
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.35;
+    margin-bottom: 36px;
+  }
+  .options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .opt {
+    background: rgba(244,242,236,0.06);
+    border: 2px solid rgba(244,242,236,0.14);
+    color: #F4F2EC;
+    font-size: 17px;
+    font-weight: 600;
+    padding: 20px 22px;
+    border-radius: 14px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s ease;
+  }
+  .opt:hover:not(:disabled) {
+    border-color: #F5B942;
+    background: rgba(245,185,66,0.12);
+  }
+  .opt:disabled { cursor: default; }
+  .opt.selected {
+    background: rgba(244,242,236,0.16);
+    border-color: #F4F2EC;
+  }
+  .feedback {
+    margin-top: 26px;
+    font-size: 16px;
+    font-weight: 700;
+    min-height: 24px;
+  }
+  .feedback.correct-text { color: #4CAF50; }
+  .feedback.wrong-text { color: #E85C5C; }
+  .timerbar {
+    margin-top: 18px;
+    height: 4px;
+    width: 100%;
+    background: rgba(244,242,236,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .timerbar-fill {
+    height: 100%;
+    background: #F5B942;
+    width: 100%;
+    transform-origin: left;
+  }
+  .timerbar-fill.run {
+    animation: shrink 1s linear forwards;
+  }
+  @keyframes shrink {
+    from { width: 100%; }
+    to { width: 0%; }
+  }
+  .final {
+    text-align: center;
+  }
+  .final h2 {
+    font-size: 34px;
+    margin-bottom: 12px;
+  }
+  .final p {
+    font-size: 18px;
+    color: rgba(244,242,236,0.7);
+    margin-bottom: 30px;
+  }
+  .restart-btn {
+    background: #F5B942;
+    color: #14172B;
+    border: none;
+    font-size: 16px;
+    font-weight: 700;
+    padding: 14px 32px;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+  @media (max-width: 540px) {
+    .options { grid-template-columns: 1fr; }
+    .q-text { font-size: 24px; }
+    .slide { padding: 32px 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="topbar">
+    <div class="progress-dots" id="dots"></div>
+  </div>
+  <div class="slide" id="slide"></div>
+</div>
+
+<script>
+// Paste your Google Apps Script Web app URL here (see setup instructions)
+const SHEET_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwGJ0KaBRTe72v3-yKo68akmlv4CVRO5VDS36cxarpFsH5k8GWxhvOdTiMyEgtJ_Pxz6A/exec";
+
+const QUESTIONS = [
+  {
+    q: "What is the capital of India?",
+    options: ["Mumbai", "New Delhi", "Kolkata", "Chennai"],
+    correct: 1
+  },
+  {
+    q: "From which direction does the sun rise?",
+    options: ["North", "South", "East", "West"],
+    correct: 2
+  },
+  {
+    q: "What is 2 + 2 x 2?",
+    options: ["8", "6", "4", "2"],
+    correct: 1
+  },
+  {
+    q: "Which country's flag is shown below?",
+    svg: `<svg viewBox="0 0 300 200" xmlns="http://www.w3.org/2000/svg" style="width:100%; max-width:320px; height:auto;">
+      <rect x="0" y="0" width="300" height="66.67" fill="#FF9933"/>
+      <rect x="0" y="66.67" width="300" height="66.67" fill="#FFFFFF"/>
+      <rect x="0" y="133.33" width="300" height="66.67" fill="#138808"/>
+      <circle cx="150" cy="100" r="26" fill="none" stroke="#000080" stroke-width="2.5"/>
+      <circle cx="150" cy="100" r="3" fill="#000080"/>
+      ${Array.from({length: 24}).map((_, i) => {
+        const angle = (i * 15) * Math.PI / 180;
+        const x2 = 150 + 26 * Math.cos(angle);
+        const y2 = 100 + 26 * Math.sin(angle);
+        return `<line x1="150" y1="100" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#000080" stroke-width="1"/>`;
+      }).join('')}
+    </svg>`,
+    options: ["Pakistan", "India", "Nepal", "Bangladesh"],
+    correct: 1
+  },
+  {
+    q: "Look at the pattern below. Which shape comes next?",
+    svg: `<svg viewBox="0 0 560 100" xmlns="http://www.w3.org/2000/svg" style="width:100%; max-width:520px; height:auto;">
+      <circle cx="45" cy="50" r="30" fill="#F5B942"/>
+      <rect x="105" y="20" width="60" height="60" fill="#4CAF50"/>
+      <polygon points="255,20 285,80 225,80" fill="#E85C5C"/>
+      <circle cx="355" cy="50" r="30" fill="#F5B942"/>
+      <rect x="415" y="20" width="60" height="60" fill="#4CAF50"/>
+      <rect x="495" y="15" width="70" height="70" rx="10" fill="none" stroke="#F4F2EC" stroke-width="3" stroke-dasharray="6 6"/>
+      <text x="530" y="65" font-size="34" fill="#F4F2EC" text-anchor="middle" font-family="sans-serif">?</text>
+    </svg>`,
+    options: ["Circle", "Square", "Triangle", "Star"],
+    correct: 2
+  }
+];
+
+let current = 0;
+let score = 0;
+let studentName = "";
+let studentClass = "";
+let studentSection = "";
+const slide = document.getElementById('slide');
+const dotsEl = document.getElementById('dots');
+
+function renderNameEntry() {
+  dotsEl.innerHTML = '';
+  slide.innerHTML = `
+    <div class="q-label">Before you start</div>
+    <div class="q-text">Enter your details</div>
+    <input type="text" id="nameInput" placeholder="Your name" style="width:100%; font-size:18px; padding:16px 18px; border-radius:14px; border:2px solid rgba(244,242,236,0.14); background:rgba(244,242,236,0.06); color:#F4F2EC; margin-bottom:14px;" />
+    <div style="display:flex; gap:14px; margin-bottom:16px;">
+      <input type="text" id="classInput" placeholder="Class (e.g. 10)" style="flex:1; font-size:18px; padding:16px 18px; border-radius:14px; border:2px solid rgba(244,242,236,0.14); background:rgba(244,242,236,0.06); color:#F4F2EC;" />
+      <input type="text" id="sectionInput" placeholder="Section (e.g. B)" style="flex:1; font-size:18px; padding:16px 18px; border-radius:14px; border:2px solid rgba(244,242,236,0.14); background:rgba(244,242,236,0.06); color:#F4F2EC;" />
+    </div>
+    <div class="feedback wrong-text" id="nameError" style="display:none;">Please fill in your name, class, and section.</div>
+    <button class="restart-btn" id="startBtn" style="margin-top:10px; align-self:flex-start;">Start quiz</button>
+  `;
+  const input = document.getElementById('nameInput');
+  const classInput = document.getElementById('classInput');
+  const sectionInput = document.getElementById('sectionInput');
+  const err = document.getElementById('nameError');
+  document.getElementById('startBtn').onclick = () => {
+    const val = input.value.trim();
+    const classVal = classInput.value.trim();
+    const sectionVal = sectionInput.value.trim();
+    if (!val || !classVal || !sectionVal) {
+      err.style.display = 'block';
+      return;
+    }
+    studentName = val;
+    studentClass = classVal;
+    studentSection = sectionVal;
+    renderQuestion();
+  };
+  [input, classInput, sectionInput].forEach(el => {
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') document.getElementById('startBtn').click();
+    });
+  });
+}
+
+function renderDots() {
+  dotsEl.innerHTML = '';
+  QUESTIONS.forEach((_, i) => {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i < current ? ' done' : (i === current ? ' current' : ''));
+    dotsEl.appendChild(d);
+  });
+}
+
+function renderQuestion() {
+  renderDots();
+  const item = QUESTIONS[current];
+  slide.innerHTML = `
+    <div class="q-label">Question ${current + 1} of ${QUESTIONS.length}</div>
+    <div class="q-text">${item.q}</div>
+    ${item.image ? `<img src="${item.image}" alt="Question image" style="max-width:100%; max-height:220px; object-fit:contain; border-radius:12px; margin-bottom:24px; background:rgba(244,242,236,0.06); padding:10px;" />` : ''}
+    ${item.svg ? `<div style="display:flex; justify-content:center; background:rgba(244,242,236,0.06); border-radius:12px; padding:16px; margin-bottom:24px;">${item.svg}</div>` : ''}
+    <div class="options" id="optionsWrap"></div>
+    <div class="feedback" id="feedback"></div>
+    <div class="timerbar" id="timerbar" style="visibility:hidden;">
+      <div class="timerbar-fill" id="timerfill"></div>
+    </div>
+  `;
+  const wrap = document.getElementById('optionsWrap');
+  item.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'opt';
+    btn.textContent = opt;
+    btn.onclick = () => selectAnswer(i);
+    wrap.appendChild(btn);
+  });
+}
+
+function selectAnswer(i) {
+  const item = QUESTIONS[current];
+  const buttons = document.querySelectorAll('.opt');
+  buttons.forEach(b => b.disabled = true);
+  buttons[i].classList.add('selected');
+
+  if (i === item.correct) {
+    score++;
+  }
+
+  const feedback = document.getElementById('feedback');
+  feedback.textContent = 'Answer submitted.';
+
+  const timerbar = document.getElementById('timerbar');
+  const timerfill = document.getElementById('timerfill');
+  timerbar.style.visibility = 'visible';
+  timerfill.classList.add('run');
+
+  setTimeout(() => {
+    current++;
+    if (current < QUESTIONS.length) {
+      renderQuestion();
+    } else {
+      renderFinal();
+    }
+  }, 1000);
+}
+
+function renderFinal() {
+  renderDots();
+  slide.innerHTML = `
+    <div class="final">
+      <h2>Quiz complete!</h2>
+      <p>Thank you, ${studentName}. Your responses have been recorded.</p>
+      <div class="feedback" id="submitStatus" style="text-align:center; margin-bottom:14px;">Saving your result...</div>
+      <button class="restart-btn" id="restartBtn">Restart quiz</button>
+    </div>
+  `;
+  document.getElementById('restartBtn').onclick = () => {
+    current = 0;
+    score = 0;
+    studentName = "";
+    studentClass = "";
+    studentSection = "";
+    renderNameEntry();
+  };
+  submitResult();
+}
+
+function submitResult() {
+  const statusEl = document.getElementById('submitStatus');
+  if (!SHEET_SCRIPT_URL || SHEET_SCRIPT_URL.indexOf('PASTE_YOUR') === 0) {
+    if (statusEl) { statusEl.textContent = ''; }
+    return;
+  }
+  fetch(SHEET_SCRIPT_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    body: JSON.stringify({ name: studentName, studentClass: studentClass, section: studentSection, score: score, total: QUESTIONS.length })
+  }).then(() => {
+    if (statusEl) statusEl.textContent = 'Result saved.';
+  }).catch(() => {
+    if (statusEl) statusEl.textContent = 'Could not save result (check your connection).';
+  });
+}
+
+renderNameEntry();
+</script>
+</body>
+</html>
